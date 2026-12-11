@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f5">
+  <title>Handover</title>
+  <link rel="icon" href="/icons/mark.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/icons/180.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/dm-sans-latin.woff2">
+  <link rel="preload" as="font" type="font/woff2" crossorigin href="/fonts/newsreader-latin.woff2">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <div class="page">
+    <header>
+      <div class="brand"><img src="/icons/mark.svg" width="36" height="36" alt="">Handover</div>
+      <div class="toolbar">
+        <button id="status" title="Sync settings" aria-label="Sync settings">
+          <svg aria-hidden="true"><use href="/icons/ui.svg#local"/></svg>
+          <span>Local only</span>
+        </button>
+        <span class="divider"></span>
+        <button class="icon" id="shortcuts" aria-label="Keyboard shortcuts and quick launch" title="Keyboard shortcuts and quick launch">
+          <svg aria-hidden="true"><use href="/icons/ui.svg#keyboard"/></svg>
+        </button>
+        <button class="icon" id="settings" aria-label="Settings" title="Settings">
+          <svg aria-hidden="true"><use href="/icons/ui.svg#settings"/></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <div class="heading">
+        <h1><label for="draft">What’s on your mind?</label></h1>
+        <img src="/icons/flight.svg" alt="" class="flight">
+      </div>
+      <noscript>To save notes on this device, enable JavaScript in your browser.</noscript>
+      <div class="notice" role="alert" id="notice" hidden></div>
+      <form class="composer" id="composer">
+        <textarea id="draft" rows="4" autofocus spellcheck="true" placeholder="I was working on…" dir="auto" aria-label="Your note" aria-keyshortcuts="Meta+Enter Control+Enter"></textarea>
+        <div class="actions">
+          <button type="button" class="step" id="next">
+            <svg aria-hidden="true"><use href="/icons/ui.svg#next"/></svg>
+            <span>Add next step</span>
+          </button>
+          <span id="count" hidden></span>
+          <button class="primary" type="submit" id="save">
+            Save note <kbd><span data-mod>Ctrl</span> <span class="return">↵</span></kbd>
+          </button>
+        </div>
+      </form>
+      <section aria-labelledby="latest-title" class="latest">
+        <div class="section-head">
+          <h2 id="latest-title">Last note</h2>
+          <button id="history">
+            <svg aria-hidden="true"><use href="/icons/ui.svg#history"/></svg>
+            History
+            <svg class="chevron" aria-hidden="true"><use href="/icons/ui.svg#right"/></svg>
+          </button>
+        </div>
+        <div id="empty" class="empty">
+          <img src="/icons/break.svg" width="134" alt="">
+          <p>Your last note will appear here.</p>
+        </div>
+        <div id="last" hidden></div>
+      </section>
+    </main>
+  </div>
+
+  <template id="note">
+    <article>
+      <div class="metadata">
+        <time></time>
+        <span class="dot"></span>
+        <span class="device"></span>
+        <div class="tools">
+          <button class="icon copy" title="Copy note" aria-label="Copy note">
+            <svg aria-hidden="true"><use href="/icons/ui.svg#copy"/></svg>
+          </button>
+          <button class="icon resume" title="Continue in a new note" aria-label="Continue in a new note">
+            <svg aria-hidden="true"><use href="/icons/ui.svg#continue"/></svg>
+          </button>
+          <button class="icon delete" title="Delete note" aria-label="Delete note">
+            <svg aria-hidden="true"><use href="/icons/ui.svg#trash"/></svg>
+          </button>
+        </div>
+      </div>
+      <div class="content" dir="auto"></div>
+      <button class="more" hidden>Show more</button>
+    </article>
+  </template>
+
+  <dialog id="history-modal" aria-labelledby="history-title">
+    <div class="modal-head">
+      <h2 id="history-title">History</h2>
+      <button class="icon close" aria-label="Close history"><svg aria-hidden="true"><use href="/icons/ui.svg#close"/></svg></button>
+    </div>
+    <div class="search">
+      <svg aria-hidden="true"><use href="/icons/ui.svg#search"/></svg>
+      <input id="query" type="search" placeholder="Search notes or devices" aria-label="Search notes or devices" autofocus>
+    </div>
+    <div class="results">
+      <div id="notes"></div>
+      <button class="secondary" id="older" hidden>Load older notes</button>
+    </div>
+  </dialog>
+
+  <dialog id="settings-modal" aria-labelledby="settings-title">
+    <div class="modal-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="icon close" aria-label="Close settings"><svg aria-hidden="true"><use href="/icons/ui.svg#close"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <section id="sync-panel">
+        <h3>Sync</h3>
+        <p id="sync-info"></p>
+        <form id="pair">
+          <label for="key">Sync key</label>
+          <div class="row">
+            <input id="key" type="password" name="key" required placeholder="Enter your server key" autocomplete="off">
+            <button type="submit" class="primary">Connect</button>
+          </div>
+          <p class="hint">Connecting merges all saved notes on this device with your server. Drafts stay on this device.</p>
+        </form>
+        <div class="row" id="paired" hidden>
+          <button class="secondary" id="refresh">Sync now</button>
+          <button class="secondary" id="disconnect">Disconnect</button>
+        </div>
+        <details id="setup">
+          <summary>How to sync two devices</summary>
+          <p>Run Handover on your server with <code>HANDOVER_KEY</code> set. Open its HTTPS address on both devices, then enter the same key here. Each address has its own local storage. To move existing notes, export them first and import them at the new address.</p>
+        </details>
+        <p id="pair-error" role="alert" hidden></p>
+      </section>
+      <section>
+        <label for="device-name">Device name</label>
+        <input id="device-name" type="text" maxlength="64" autocomplete="off" spellcheck="false">
+        <p class="hint">Shown on new notes from this browser.</p>
+      </section>
+      <section>
+        <h3>Quick launch</h3>
+        <label class="toggle"><input id="auto-close" type="checkbox">Close the widget after saving</label>
+        <button id="launch-link" class="text-button">Set up a global shortcut <svg aria-hidden="true"><use href="/icons/ui.svg#right"/></svg></button>
+      </section>
+      <section>
+        <h3>Backup</h3>
+        <p>Export saved notes as a plain JSON file. Importing keeps your existing notes and skips duplicates.</p>
+        <div class="row">
+          <button class="secondary" id="export">Export notes</button>
+          <button class="secondary" id="import">Import notes</button>
+          <input type="file" id="file" accept=".json,application/json" hidden>
+        </div>
+        <p id="backup-status" role="status" hidden></p>
+      </section>
+    </div>
+  </dialog>
+
+  <dialog id="shortcuts-modal" aria-labelledby="shortcuts-title">
+    <div class="modal-head">
+      <h2 id="shortcuts-title">Quick launch</h2>
+      <button class="icon close" aria-label="Close shortcuts"><svg aria-hidden="true"><use href="/icons/ui.svg#close"/></svg></button>
+    </div>
+    <div class="modal-body">
+      <section>
+        <h3>Open a small window</h3>
+        <p>The widget shares this browser’s notes and draft.</p>
+        <button class="secondary" id="popup"><svg aria-hidden="true"><use href="/icons/ui.svg#window"/></svg>Open widget</button>
+        <p role="alert" id="blocked" hidden>Allow pop-ups for this site and try again.</p>
+      </section>
+      <section>
+        <h3>Open from any app</h3>
+        <p>Use <strong data-hotkey></strong> with the Handover launcher for Chrome or Edge.</p>
+        <a class="secondary" download href="/handover-launcher.zip">Download launcher</a>
+        <ol>
+          <li>Unzip the launcher. Go to <code>chrome://extensions</code> or <code>edge://extensions</code>.</li>
+          <li>Enable <strong>Developer mode</strong>, choose <strong>Load unpacked</strong> and select the extracted folder.</li>
+          <li>Set the address to <strong id="origin"></strong> in Quick launch. Under <strong>Manage shortcuts</strong>, check that the shortcut is set to <strong>Global</strong>. Keep the browser running.</li>
+        </ol>
+      </section>
+      <section>
+        <h3>In Handover</h3>
+        <div class="shortcut">Save note <kbd><span data-mod></span> Enter</kbd></div>
+        <div class="shortcut">Add next step <kbd><span data-mod></span> Shift Enter</kbd></div>
+        <div class="shortcut">Search history <kbd><span data-mod></span> K</kbd></div>
+        <div class="shortcut">Close panel or widget <kbd>Esc</kbd></div>
+      </section>
+    </div>
+  </dialog>
+  <dialog id="confirm-modal" aria-labelledby="confirm-title">
+    <div class="modal-head"><h2 id="confirm-title"></h2></div>
+    <div class="modal-body">
+      <p id="confirm-text"></p>
+      <form method="dialog" class="row">
+        <button class="secondary" value="cancel" autofocus>Cancel</button>
+        <button class="primary" id="confirm" value="ok"></button>
+      </form>
+    </div>
+  </dialog>
+  <div role="status" id="toast" popover="manual"></div>
+</body>
+</html>

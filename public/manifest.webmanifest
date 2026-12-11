@@ -1,0 +1,14 @@
+{
+  "name": "Handover",
+  "short_name": "Handover",
+  "description": "A quick note for the next time you sit down.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#faf9f5",
+  "theme_color": "#faf9f5",
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

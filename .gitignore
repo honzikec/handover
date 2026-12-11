@@ -1,0 +1,18 @@
+data/
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+handover-????-??-??.json
+# Machine-specific deployment files and credentials
+/deploy/
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+node_modules/
+test-results/
+dist/

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Handover · Quick launch</title>
+    <link rel="icon" href="icons/32.png">
+    <link rel="stylesheet" href="options.css">
+    <script type="module" src="options.js"></script>
+  </head>
+  <body>
+    <main>
+      <header><img src="icons/128.png" alt="" width="34" height="34">Handover</header>
+      <h1>Quick launch</h1>
+      <p>Keep Chrome or Edge running to use the shortcut.</p>
+      <form>
+        <label for="url">Handover address</label>
+        <input id="url" type="url" required spellcheck="false" autocomplete="off" aria-describedby="hint">
+        <p id="hint">For two computers, use the same HTTPS address on both. Enter your sync key under Settings → Sync in Handover.</p>
+        <button type="submit">Save &amp; open widget</button>
+        <p id="status" role="status"></p>
+      </form>
+      <section>
+        <div><h2>Keyboard shortcut</h2><kbd id="shortcut">…</kbd></div>
+        <p>Set the shortcut to <strong>Global</strong> to use it outside your browser.</p>
+        <button id="manage">Manage shortcuts ↗</button>
+      </section>
+    </main>
+  </body>
+</html>
