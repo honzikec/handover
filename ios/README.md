@@ -1,6 +1,13 @@
 # Handover Voice for iPhone
 
-**Handover Voice** records until you tap to stop. It names each file with the start time and UTC offset and saves it to a dedicated local folder. At home it then runs **Handover Sync**, which checks the Wi-Fi name before each upload. A personal automation also runs Sync when you return home.
+**Handover Voice** records until you tap to stop. It names each file with the start time and UTC offset and saves it to a dedicated local folder. **Handover Sync** checks your home Wi-Fi name before opening the queue and again before each upload. A personal automation runs Sync when you return home.
+
+Choose the timing once when you install Voice.
+
+- **Now** (default) runs Sync after saving. At home, Voice stays active until Sync finishes processing the queue. Away from home, Sync exits without uploading.
+- **Later** ends Voice after the local save. Even at home, recordings wait until you rejoin your Wi-Fi network or run Sync manually. Set up the Wi-Fi automation below for automatic uploads.
+
+Neither shortcut sends notifications. iOS may still show its own running indicator, permission prompts or errors. For the shortest time on screen, choose **Later**.
 
 The server uses a multilingual [Whisper model](https://huggingface.co/ggerganov/whisper.cpp) and [whisper.cpp](https://github.com/ggml-org/whisper.cpp) on CPU. It chooses English or Czech for each recording and keeps the original language, with English preferred for close scores. A transcript appears on connected computers as an **iPhone Voice** note. Small transcription errors are possible, especially for names and short clips.
 
@@ -68,17 +75,17 @@ The service list should include both `handover` and `speech`, and the health che
 
 1. While on home Wi-Fi, open your Handover site in iPhone Safari at `/iphone/`. Create a dedicated **Handover** folder in **Files → Browse → On My iPhone**. When upgrading, keep the same folder and its contents.
 2. Install **Handover Sync** first. Enter the exact home Wi-Fi name, the raw voice key without spaces or a newline, the local folder, then the HTTPS URL shown by the page. The URL must look like `https://handover.example/api/voice` with no custom port or trailing slash. Only use the URL of your own server. Choose the folder itself in Files. Keep the shortcut name unchanged.
-3. Install **Handover Voice**. Choose the same folder and Wi-Fi name. Confirm that Run Shortcut points to **Handover Sync**. If an import question is skipped, check the text and file actions in the shortcut editor.
-4. Record a short note at home with the phone unlocked. Allow microphone and Files access, network name access, and connections to the local server. Confirm the note appears on another device. iOS may also ask permission to move the uploaded file into **Sent**. Inspect the requested folder and permissions before allowing automation.
+3. Install **Handover Voice**. Choose the same folder. Enter **Now** or **Later** for sync timing. You can change that word in Voice’s Text action at any time. Confirm that Run Shortcut points to **Handover Sync**. If an import question is skipped, check the text and file actions in the shortcut editor.
+4. Record a short note at home with the phone unlocked. If you chose **Later**, run **Handover Sync** manually. Allow microphone and Files access, network name access, and connections to the local server. Confirm the note appears on another device. iOS may also ask permission to move the uploaded file into **Sent**. Inspect the requested folder and permissions before allowing automation.
 5. In Shortcuts, [add a Wi-Fi automation](https://support.apple.com/guide/shortcuts/setting-triggers-apde31e9638b/ios) for joining your home network. Choose **Handover Sync** and allow it to run automatically. On supported versions, check [Allow Running When Locked](https://support.apple.com/guide/shortcuts/add-automations-apdfbdbd7123/ios). iOS can delay or interrupt a run.
 6. In **Settings → Accessibility → Touch → Back Tap**, assign [Triple Tap](https://support.apple.com/guide/shortcuts/run-shortcuts-tapping-iphone-apd897693606/ios) to **Handover Voice**. Alternatively, add the shortcut to the Home Screen.
 7. Test the queue by turning off Wi-Fi and recording a second short note. Check that the file exists under **On My iPhone**, then reconnect to home Wi-Fi. Look for one new note on the desktop. If prompted, unlock the phone and finish granting permissions.
 
 ## Recovery and privacy
 
-Keep clips under two minutes and 12 MiB. The server rejects long recordings instead of saving a partial transcript. The shortcut leaves the file in place if the upload fails. Run **Handover Sync** manually when at home to retry, or record again at home. Move an unsupported or damaged recording out of the queue if it blocks other clips. Keep the original name if you trim a failed upload for retry.
+Keep clips under two minutes and 12 MiB. The server rejects long recordings instead of saving a partial transcript. Unconfirmed recordings stay in the top level of **Handover** for the next run. Run **Handover Sync** manually at home to retry. If the same clip remains there while others move to **Sent**, listen to it and move it to a separate local folder if it is silent or damaged. Keep the original name if you trim a failed upload for retry.
 
-If you see a Trash error with the original shortcut, download **Handover Sync** again, choose **Replace** and select the existing folder. Leave Handover Voice installed. Run Sync on home Wi-Fi while unlocked, then check the transcripts on your computer. If iOS asks you to select the shortcut again, choose the updated **Handover Sync** in both Voice and the Wi-Fi automation.
+To upgrade from the versions that tried to move files to Trash or showed a warning for each unconfirmed clip, replace **Handover Sync** first, then **Handover Voice**. Choose **Replace** and reuse your current folder. Check that the Wi-Fi automation points to Sync and Back Tap points to Voice. Run Sync on home Wi-Fi while unlocked, then check the transcripts on your computer.
 
 Each successful upload returns exactly `saved` after SQLite commits. Sync collects confirmed files during the upload loop. Only after the loop finishes does it move them into the local **Sent** subfolder. A file permission or move failure therefore cannot block uploads later in the batch. Network interruptions can still stop the shortcut. Retry with the original files unchanged.
 

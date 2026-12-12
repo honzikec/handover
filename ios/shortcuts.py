@@ -30,6 +30,7 @@ RECORDING = (
     r"(?:\A|(?<=/))Handover-[0-9]{8}-[0-9]{6}-[0-9]{3}-[+-][0-9]{4}\.m4a\z"
 )
 SAVED = r"\Asaved\z"
+SYNC_NOW = r"(?i)\A\s*now\s*\z"
 WIFI_QUESTION = "Enter your home Wi-Fi name exactly as it appears in Settings."
 FOLDER_QUESTION = ("Choose the Handover folder under On My iPhone. "
                    "Use the same dedicated folder for both shortcuts.")
@@ -83,9 +84,11 @@ class Workflow:
         self.questions.append({"ActionIndex": len(self.actions), "Category": "Parameter",
                                "ParameterKey": field, "Text": prompt})
 
-    def setting(self, label, prompt):
+    def setting(self, label, prompt, default=""):
         self.question("WFTextActionText", prompt)
-        return self.action("gettext", label, WFTextActionText="", CustomOutputName=label)
+        if default:
+            self.questions[-1]["DefaultValue"] = default
+        return self.action("gettext", label, WFTextActionText=default, CustomOutputName=label)
 
     def folder(self):
         # Current Shortcuts uses File/WFFile for both files and folders.
@@ -104,9 +107,9 @@ class Workflow:
         yield
         self.action(kind, GroupingIdentifier=group, WFControlFlowMode=2, UUID=self.identifier(kind))
 
-    def when(self, value, equals=None, *, missing=False):
-        # 100/101 are "has any value"/"has no value", and 4 is "is".
-        params = ({"WFCondition": 101 if missing else 100} if equals is None else
+    def when(self, value, equals=None):
+        # 100 is "has any value" and 4 is "is".
+        params = ({"WFCondition": 100} if equals is None else
                   {"WFCondition": 4, "WFConditionalActionString": text(equals)})
         return self.block("conditional", WFInput={"Type": "Variable", "Variable": value},
                           **params)
@@ -131,10 +134,11 @@ class Workflow:
 
 def voice():
     w = Workflow(VOICE, glyph=59780, color=0xFD6631FF)
-    folder = w.folder()
+    # Keep only the start timestamp ahead of the recorder.
     start = w.action("date", "Date", WFDateActionMode="Current Date")
     audio = w.action("recordaudio", "Recorded Audio", WFRecordingCompression="Normal",
                      WFRecordingStart="Immediately", WFRecordingEnd="On Tap")
+    folder = w.folder()
     stamp = w.action("format.date", "Formatted Date", WFDate=text(start),
                      WFDateFormatStyle="Custom", WFDateFormat=DATE_FORMAT)
     named = w.action("setitemname", "Renamed Item", WFInput=audio,
@@ -142,16 +146,12 @@ def voice():
     saved = w.action("documentpicker.save", "Saved File", WFInput=named, WFFolder=folder,
                      WFAskWhereToSave=False, WFSaveFileOverwrite=False)
     with w.when(saved):
-        # Clear implicit input so the notification cannot attach the audio.
-        w.action("nothing")
-        w.action("notification", WFNotificationActionTitle="Handover",
-                 WFNotificationActionBody="Voice note saved on iPhone",
-                 WFNotificationActionSound=False)
-
-        # A missing network, a failed upload or an unavailable second shortcut
-        # cannot prevent the recording from reaching the local folder.
-        home = w.setting("Home Wi-Fi", WIFI_QUESTION)
-        with w.at_home(home):
+        # Run Shortcut waits for transcription. In Later mode the Wi-Fi
+        # automation or a manual Sync handles the queue independently.
+        timing = w.setting("Sync timing", "Enter Now to sync immediately on home Wi-Fi, "
+                           "or Later to finish after saving and sync when you rejoin.",
+                           default="Now")
+        with w.when(w.match(timing, SYNC_NOW)):
             w.action("nothing")
             w.action("runworkflow", WFWorkflowName=SYNC,
                      WFWorkflow={"workflowName": SYNC, "isSelf": False})
@@ -175,11 +175,6 @@ def upload(w, item, filename, token, endpoint):
     with w.when(accepted):
         # Keep the original file reference, never a path or the server reply.
         w.action("appendvariable", WFVariableName="ConfirmedFiles", WFInput=item)
-    with w.when(accepted, missing=True):
-        w.action("nothing")
-        w.action("notification", WFNotificationActionTitle="Handover Sync",
-                 WFNotificationActionBody="A recording was not confirmed. It is still in your Handover folder.",
-                 WFNotificationActionSound=False)
 
 
 def archive_confirmed(w, folder):
@@ -201,6 +196,15 @@ def sync(origin=None):
 
     w = Workflow(SYNC, glyph=59846, color=0x1B9AF7FF)
     home = w.setting("Home Wi-Fi", WIFI_QUESTION)
+    # Voice and the Wi-Fi automation share this check. Return before opening
+    # the folder when away and check again just before each request.
+    with w.at_home(home):
+        sync_queue(w, home, origin)
+    w.action("nothing")
+    return w.plist()
+
+
+def sync_queue(w, home, origin):
     token = w.setting("Upload token", "Paste just the Handover voice upload token, without Bearer.")
     folder = w.folder()
     if origin is None:
@@ -228,8 +232,6 @@ def sync(origin=None):
             # Do not let Repeat Results implicitly collect audio or a reply.
             w.action("nothing")
         archive_confirmed(w, folder)
-    w.action("nothing")
-    return w.plist()
 
 
 def main(argv=None):

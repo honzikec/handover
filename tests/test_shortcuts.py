@@ -59,15 +59,21 @@ class ShortcutTests(unittest.TestCase):
                 prompts = workflow["WFWorkflowImportQuestions"]
                 self.assertEqual(len(prompts), 2 if name == "Handover Voice" else 4)
                 for q in prompts:
-                    self.assertNotIn("DefaultValue", q)
                     kind, params = actions(workflow)[q["ActionIndex"]]
+                    timing = params.get("CustomOutputName") == "Sync timing"
+                    if timing:
+                        self.assertEqual(name, "Handover Voice")
+                        self.assertEqual(q["DefaultValue"], "Now")
+                        self.assertIn("Later", q["Text"])
+                    else:
+                        self.assertNotIn("DefaultValue", q)
                     if q["ParameterKey"] == "WFFile":
                         self.assertEqual(kind, "file")
                         self.assertNotIn("WFFile", params)
                         self.assertIn("On My iPhone", q["Text"])
                     else:
                         self.assertEqual(kind, "gettext")
-                        self.assertEqual(params[q["ParameterKey"]], "")
+                        self.assertEqual(params[q["ParameterKey"]], "Now" if timing else "")
 
     def test_bound_and_generic_urls_reject_unsafe_destinations(self):
         origin = "https://handover.example"
@@ -112,22 +118,31 @@ class ShortcutTests(unittest.TestCase):
                         self.assertEqual(stack.pop(), ident)
             self.assertEqual(stack, [])
 
-    def assert_home_only(self, workflow, operation):
-        items = dict(actions(workflow))
-        wifi = items["getwifi"]
-        self.assertEqual(wifi["WFWiFiDetail"], "Network Name")
-        check = guards(workflow, operation)[wifi["UUID"]]
-        self.assertEqual(check["WFCondition"], 4)
+    def assert_home_only(self, workflow, operation, checks=2):
+        guarded = guards(workflow, operation)
+        networks = [p for k, p in actions(workflow) if k == "getwifi" and p["UUID"] in guarded]
+        self.assertEqual(len(networks), checks)
         ssid = next(p for kind, p in actions(workflow) if p.get("CustomOutputName") == "Home Wi-Fi")
-        self.assertEqual(source(check["WFConditionalActionString"]), ssid["UUID"])
+        for wifi in networks:
+            self.assertEqual(wifi["WFWiFiDetail"], "Network Name")
+            check = guarded[wifi["UUID"]]
+            self.assertEqual(check["WFCondition"], 4)
+            self.assertEqual(source(check["WFConditionalActionString"]), ssid["UUID"])
+
+    def test_shortcuts_do_not_notify_or_preview_results(self):
+        for flow in (shortcuts.voice(), shortcuts.sync(), shortcuts.sync("https://local.test")):
+            seq = [kind for kind, _ in actions(flow)]
+            self.assertNotIn("notification", seq)
+            self.assertEqual(seq[-1], "nothing")
+            self.assertFalse(flow["WFWorkflowHasOutputFallback"])
 
     def test_capture_is_local_first(self):
         voice = shortcuts.voice()
         seq = [kind for kind, _ in actions(voice)]
         self.assertNotIn("downloadurl", seq)
         self.assertNotIn("file.delete", seq)
-        self.assertLess(seq.index("documentpicker.save"), seq.index("notification"))
-        self.assertLess(seq.index("notification"), seq.index("getwifi"))
+        self.assertEqual(seq[:2], ["date", "recordaudio"])
+        self.assertLess(seq.index("documentpicker.save"), seq.index("runworkflow"))
         p = dict(actions(voice))
         self.assertEqual(p["recordaudio"]["WFRecordingStart"], "Immediately")
         self.assertEqual(p["recordaudio"]["WFRecordingEnd"], "On Tap")
@@ -142,11 +157,27 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(source(saved["WFInput"]), p["setitemname"]["UUID"])
         self.assertEqual(source(saved["WFFolder"]), p["file"]["UUID"])
         self.assertFalse(saved["WFSaveFileOverwrite"] or saved["WFAskWhereToSave"])
-        self.assertFalse(p["notification"]["WFNotificationActionSound"])
-        self.assertIn(saved["UUID"], guards(voice, "notification"))
         self.assertIn(saved["UUID"], guards(voice, "runworkflow"))
         self.assertEqual(p["runworkflow"]["WFWorkflow"]["workflowName"], "Handover Sync")
-        self.assert_home_only(voice, "runworkflow")
+
+    def test_later_finishes_without_network_access_or_starting_sync(self):
+        voice = shortcuts.voice()
+        p = dict(actions(voice))
+        self.assertNotIn("getwifi", p)
+        self.assertNotIn("downloadurl", p)
+        self.assertEqual(sum(kind == "runworkflow" for kind, _ in actions(voice)), 1)
+        timing = p["gettext"]
+        self.assertEqual(timing["CustomOutputName"], "Sync timing")
+        self.assertEqual(timing["WFTextActionText"], "Now")
+        self.assertEqual(voice["WFWorkflowImportQuestions"][1]["ActionIndex"],
+                         [kind for kind, _ in actions(voice)].index("gettext"))
+        check = p["text.match"]
+        self.assertEqual(source(check["text"]), timing["UUID"])
+        self.assertEqual(guards(voice, "runworkflow")[check["UUID"]]["WFCondition"], 100)
+        for answer in ["Now", "now", " NOW "]:
+            self.assertTrue(matches(check["WFMatchTextPattern"], answer))
+        for answer in ["Later", "later", "", "not now"]:
+            self.assertFalse(matches(check["WFMatchTextPattern"], answer))
 
     def test_only_exact_recording_basenames(self):
         name = "Handover-20261212-081501-765-+0100.m4a"
@@ -159,6 +190,8 @@ class ShortcutTests(unittest.TestCase):
 
     def test_raw_upload_and_acknowledgement_before_archiving(self):
         workflow = shortcuts.sync()
+        self.assert_home_only(workflow, "file", checks=1)
+        self.assert_home_only(workflow, "file.getfoldercontents", checks=1)
         self.assert_home_only(workflow, "downloadurl")
         p = dict(actions(workflow))
         listing = p["file.getfoldercontents"]
@@ -184,7 +217,6 @@ class ShortcutTests(unittest.TestCase):
         self.assertEqual(source(ack["text"]), p["detect.text"]["UUID"])
         self.assertNotIn("file.delete", p)
         self.assertEqual(guards(workflow, "appendvariable")[ack["UUID"]]["WFCondition"], 100)
-        self.assertEqual(guards(workflow, "notification")[ack["UUID"]]["WFCondition"], 101)
         self.assertEqual(p["appendvariable"]["WFInput"], request["WFRequestVariable"])
         self.assertTrue(matches(shortcuts.SAVED, "saved"))
         for response in ["", "not saved", "saved\n", "saved ", "SAVED", '{"status":"saved"}']:
