@@ -17,7 +17,7 @@ AutoCloseWindow true
 !include "x64.nsh"
 
 !ifndef PAYLOAD
-  !define PAYLOAD "bin/publish"
+  !define PAYLOAD "bin\publish"
 !endif
 !ifndef OUTPUT
   !define OUTPUT "../dist/Handover-Setup.exe"
@@ -86,18 +86,18 @@ Section "!Handover and Start menu shortcut" App
   !insertmacro CloseHandover
   SetOutPath "$INSTDIR"
   SetOverwrite on
-  File "${PAYLOAD}/Handover.exe"
-  File "${PAYLOAD}/Microsoft.Web.WebView2.Core.dll"
-  File "${PAYLOAD}/Microsoft.Web.WebView2.WinForms.dll"
-  File "${PAYLOAD}/WebView2Loader.dll"
-  File "${PAYLOAD}/server.txt"
-  !if /FileExists "${PAYLOAD}/Handover.exe.config"
-    File "${PAYLOAD}/Handover.exe.config"
+  File "${PAYLOAD}\Handover.exe"
+  File "${PAYLOAD}\Microsoft.Web.WebView2.Core.dll"
+  File "${PAYLOAD}\Microsoft.Web.WebView2.WinForms.dll"
+  File "${PAYLOAD}\WebView2Loader.dll"
+  File "${PAYLOAD}\server.txt"
+  !if /FileExists "${PAYLOAD}\Handover.exe.config"
+    File "${PAYLOAD}\Handover.exe.config"
   !else
     Delete "$INSTDIR\Handover.exe.config"
   !endif
-  !if /FileExists "${PAYLOAD}/WebView2-LICENSE.txt"
-    File "${PAYLOAD}/WebView2-LICENSE.txt"
+  !if /FileExists "${PAYLOAD}\WebView2-LICENSE.txt"
+    File "${PAYLOAD}\WebView2-LICENSE.txt"
   !endif
 
   WriteUninstaller "$INSTDIR\Uninstall.exe"
