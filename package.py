@@ -22,7 +22,7 @@ fonts/newsreader-LICENSE.txt fonts/newsreader-latin.woff2
 """.split()
 
 SOURCE = """
-.gitignore .dockerignore README.md Dockerfile compose.yaml compose.voice.yaml docs/server.md
+.gitignore .dockerignore LICENSE README.md Dockerfile compose.yaml compose.voice.yaml docs/server.md
 Handover.command Handover.cmd launch.py package.py server.py
 macos/README.md macos/build.sh macos/main.swift macos/GlobalShortcut.swift
 macos/Transfers.swift macos/Web.swift
@@ -62,7 +62,7 @@ def build(root):
     files.update({"public/" + name: read("public/" + name) for name in WEB})
     files.update({"extension/" + name: data for name, data in extension.items()})
     launcher = "public/handover-launcher.zip"
-    files[launcher] = archive(extension)
+    files[launcher] = archive({**extension, "LICENSE": files["LICENSE"]})
     (root / "dist").mkdir(exist_ok=True)
     for name, data in ((launcher, files[launcher]), ("dist/Handover.zip", archive(files))):
         target = root / name

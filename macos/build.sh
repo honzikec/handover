@@ -36,6 +36,7 @@ for size in 16 32 128 256 512; do
     done
 done
 iconutil -c icns "$work/Handover.iconset" -o "$app/Contents/Resources/Handover.icns"
+cp LICENSE "$app/Contents/Resources/LICENSE"
 xcrun swiftc -swift-version 5 -target "$(uname -m)-apple-macosx14.0" -O \
   -module-cache-path "${TMPDIR:-/tmp}/handover-swift-cache" \
   -module-name Handover macos/*.swift -o "$app/Contents/MacOS/Handover"

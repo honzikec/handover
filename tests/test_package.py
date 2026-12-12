@@ -35,8 +35,10 @@ class PackageTests(unittest.TestCase):
         with ZipFile(self.root / "dist/Handover.zip") as source:
             self.assertTrue(all(b"PRIVATE" not in source.read(k) for k in source.namelist()))
             self.assertTrue(source.getinfo("voice/prepare.sh").external_attr >> 16 & 0o111)
+            self.assertEqual(source.read("LICENSE"), (self.root / "LICENSE").read_bytes())
             with ZipFile(io.BytesIO(source.read("public/handover-launcher.zip"))) as launcher:
-                self.assertEqual(set(launcher.namelist()), set(package.LAUNCHER))
+                self.assertEqual(set(launcher.namelist()), set(package.LAUNCHER) | {"LICENSE"})
+                self.assertEqual(launcher.read("LICENSE"), source.read("LICENSE"))
 
     def test_linked_source_is_rejected(self):
         file = self.root / "extension/options.js"

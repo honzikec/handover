@@ -70,3 +70,7 @@ node --test tests/app.cjs tests/store.cjs
 ```
 
 When changing the offline shell, update its file list and cache version in `public/sw.js`. Close all tabs and widgets for an existing installation to pick up a waiting service worker. Run `python3 package.py` to refresh the downloadable launcher and create `dist/Handover.zip` without Git history. When adding a distributable file, update the file lists in `package.py` and, for web assets, `.dockerignore`.
+
+## License
+
+Handover is available under the [MIT License](LICENSE). The bundled [DM Sans](public/fonts/dm-sans-LICENSE.txt) and [Newsreader](public/fonts/newsreader-LICENSE.txt) fonts and third-party dependencies retain their own licenses.
