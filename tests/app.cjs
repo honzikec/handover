@@ -158,3 +158,55 @@ test('Windows widget dismisses to the tray and keeps the editor alive', { timeou
   await latest(win, 'Reused after saving');
   assert.deepEqual(await win.evaluate(() => window.desktopMessages), ['hide', 'hide', 'hide']);
 });
+
+test('Mac widget receives new voice notes after an acknowledged retry and a failed clip', { timeout: 90000 }, async t => {
+  const { createHash, randomUUID } = require('node:crypto');
+  const { createServer } = require('node:http');
+  const worker = createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const text = Buffer.concat(chunks).toString();
+    res.writeHead(text === 'broken' ? 422 : 200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ text }));
+  });
+  await new Promise(resolve => worker.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise(resolve => worker.close(resolve)));
+  const phoneKey = randomUUID();
+  const { origin, browser, key } = await setup(t, true, {
+    HANDOVER_VOICE_KEY_SHA256: createHash('sha256').update(phoneKey).digest('hex'),
+    HANDOVER_VOICE_URL: 'http://127.0.0.1:' + worker.address().port + '/transcribe',
+  });
+  const mac = await browser.newPage({ viewport: { width: 560, height: 630 } });
+  mac.setDefaultTimeout(13000);
+  await mac.goto(origin + '/?widget=1&desktop=mac');
+  await waitStatus(mac, 'available');
+  await mac.click('#status');
+  await mac.fill('#key', key);
+  await mac.click('#pair button');
+  await waitStatus(mac, 'synced');
+  await mac.keyboard.press('Escape');
+  await mac.fill('#draft', 'Draft on the Mac');
+
+  async function send(index, body, expected = 200) {
+    const response = await fetch(origin + '/api/voice', {
+      method: 'POST', body,
+      headers: { Authorization: 'Bearer ' + phoneKey, 'Content-Type': 'application/octet-stream',
+        'X-Handover-Recording': 'Handover-20261212-12000' + index + '-500-+0100.m4a' },
+    });
+    assert.equal(response.status, expected);
+    assert.equal((await response.text()) === 'saved', expected === 200);
+  }
+  await send(1, 'First recording');
+  await mac.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await latest(mac, 'First recording');
+  await send(1, 'First recording');
+  await send(2, 'broken', 502);
+  await send(3, 'Nová nahrávka');
+  await mac.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await latest(mac, 'Nová nahrávka');
+  assert.equal(await mac.textContent('#last .device'), 'iPhone Voice');
+  assert.equal(await mac.inputValue('#draft'), 'Draft on the Mac');
+  await mac.keyboard.press('Control+k');
+  await mac.waitForSelector('#notes .content');
+  assert.deepEqual(await mac.locator('#notes .content').allTextContents(), ['Nová nahrávka', 'First recording']);
+});

@@ -6,12 +6,12 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { chromium } = require('playwright');
 
-module.exports = async function setup(t, enableSync = true) {
+module.exports = async function setup(t, enableSync = true, serverEnv = {}) {
   const key = enableSync ? randomUUID() : '';
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'handover-'));
   const server = spawn(process.env.PYTHON || 'python3', ['server.py'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, HANDOVER_KEY: key, HANDOVER_DB: path.join(temp, 'db.sqlite'),
+    env: { ...process.env, ...serverEnv, HANDOVER_KEY: key, HANDOVER_DB: path.join(temp, 'db.sqlite'),
       HANDOVER_HOST: '127.0.0.1', HANDOVER_PORT: '0' },
     stdio: ['ignore', 'pipe', 'inherit'],
   });

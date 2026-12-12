@@ -1,0 +1,22 @@
+.guide { max-width: 594px; padding: 22px clamp(16px,5vw,36px) 36px; margin: auto }
+.guide header { margin: 0; color: var(--ink-2); font-size: 13px }
+.guide .brand { text-decoration: none; color: var(--ink) }
+.guide .intro { padding: 40px 0 27px }
+.guide .intro svg { width: 120px; margin-bottom: 12px }
+.guide h1 { font: 520 clamp(36px,8vw,48px)/1.1 Newsreader,Georgia,serif; letter-spacing: -.04em }
+.guide h2 { font-size: 18px; font-weight: 680; letter-spacing: -.024em; line-height: 1.4 }
+.guide p { color: var(--ink-2); margin: 10px 0 0; line-height: 1.56; text-wrap: pretty }
+.guide b { font-weight: 620; color: var(--ink) }
+.steps { list-style: none; padding: 0; margin: 0; counter-reset: step }
+.steps li { position: relative; border-top: 1px solid var(--border); padding: 22px 0 24px 36px }
+.steps li::before { counter-increment: step; content: counter(step); position: absolute; top: 22px; left: 0; background: #fee4d4; color: #983b14; width: 25px; text-align: center; border-radius: 50%; line-height: 25px; font-size: 14px; font-weight: 700 }
+.guide .install { display: flex; justify-content: center; gap: 12px; align-items: center; margin: 15px 0; padding: 10px 5px; background: #bf420f; color: white; font-size: 15px; font-weight: 640; border-radius: 12px; text-decoration: none }
+.guide .install span { font-size: 19px }
+.guide .install:active { background: #953310 }
+.guide .address { display: flex; gap: 4px; background: #f0eee6; border-radius: 10px; align-items: center; margin-top: 13px; padding-left: 10px }
+.guide code { font-size: 13px; padding: 8px 0; flex: 1; background: none; white-space: normal; overflow-wrap: anywhere; -webkit-user-select: all; user-select: all }
+.guide button { min-height: 48px; color: #963c13 }
+.guide .hint { font-size: 13px }
+.guide details { border-top: 1px solid var(--border); padding: 20px 0; margin: 0 }
+.guide summary { font-size: 16px; font-weight: 630; cursor: pointer; color: var(--ink) }
+.guide footer { text-align: center; margin: 22px 0; color: var(--rust) }

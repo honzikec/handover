@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f5">
+  <meta name="robots" content="noindex">
+  <title>Voice setup · Handover</title>
+  <link rel="icon" href="/icons/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/iphone/guide.css">
+  <script defer src="/iphone/guide.js"></script>
+</head>
+<body>
+  <div class="guide">
+    <header>
+      <a class="brand" href="/"><img src="/icons/mark.svg" width="36" height="36" alt="">Handover</a>
+      <span>iPhone setup</span>
+    </header>
+    <main>
+      <div class="intro">
+        <svg viewBox="0 0 142 44" fill="none" stroke="#dc5826" stroke-width="4" stroke-linecap="round" aria-hidden="true">
+          <path d="M4 20v4m9-9v14m9-23v32m9-26v20m9-14v8m9-11v14m9-20v26m9-32v38m9-30v22m9-16v10m9-14v18m9-11v4"/>
+          <path d="M117 15h21m-21 8h21m-21 8h12" stroke="#625e52" stroke-width="2.6"/>
+        </svg>
+        <h1>Leave a voice note</h1>
+        <p>Speak in English or Czech. Recordings stay on your iPhone. Once your home server saves a transcript, Sync moves the audio to <b>Handover → Sent</b>.</p>
+      </div>
+      <ol class="steps">
+        <li>
+          <h2>Make a local folder</h2>
+          <p>On your home Wi-Fi, open this page in Safari. In <b>Files → Browse → On My iPhone</b>, create a folder called <b>Handover</b>. Select it for both shortcuts. If you already have this folder, keep it and any recordings inside.</p>
+        </li>
+        <li>
+          <h2>Set up Handover Sync</h2>
+          <p>Open the download in Shortcuts. If Safari saves it to Downloads, tap the file there. Keep the shortcut name unchanged.</p>
+          <a class="install" download href="/iphone/Handover%20Sync.shortcut?v=2">Download Handover Sync <span aria-hidden="true">↓</span></a>
+          <p><b>Getting a Trash error?</b> Install just this update. Choose <b>Replace (Nahradit)</b> if prompted. Reuse your original Handover folder, then run Sync once with your phone unlocked. Leave Voice installed.</p>
+          <p>Enter your exact home Wi-Fi name, the separate <b>voice upload key</b> from your server setup, your local folder and this upload URL.</p>
+          <div class="address"><code id="endpoint">/api/voice</code><button id="copy" type="button" aria-live="polite">Copy</button></div>
+          <p class="hint">Use the raw upload key. Keep the full notebook key private.</p>
+        </li>
+        <li>
+          <h2>Add Handover Voice</h2>
+          <p>Choose the same local folder and Wi-Fi name. Keep <b>Handover Sync</b> as the shortcut it runs after recording.</p>
+          <a class="install" download href="/iphone/Handover%20Voice.shortcut">Download Handover Voice <span aria-hidden="true">↓</span></a>
+          <p>Run it once at home with your phone unlocked. Speak for a few seconds and tap to stop. Approve access to the microphone, folder, network and host as requested. Verify your note on your computer.</p>
+        </li>
+        <li>
+          <h2>Upload when you get home</h2>
+          <p>In <b>Shortcuts → Automation</b>, tap <b>+</b> and choose <b>Wi-Fi</b>. Select your home network and <b>Is Joined</b>. Choose <b>Run Immediately</b> and select <b>Handover Sync</b>.</p>
+          <p>On iOS versions with an Automation option inside the shortcut editor, add the same Wi-Fi trigger there. Check <b>Details → Privacy → Allow Running When Locked</b> if available.</p>
+        </li>
+        <li>
+          <h2>Triple-tap to record</h2>
+          <p>Go to <b>Settings → Accessibility → Touch → Back Tap → Triple Tap</b>. Choose <b>Handover Voice</b>. You can also run it from Shortcuts or the Home Screen.</p>
+        </li>
+      </ol>
+      <details>
+        <summary>What if a note doesn’t arrive?</summary>
+        <p>On home Wi-Fi, unlock your iPhone and run <b>Handover Sync</b>. If a permission prompt paused the automation, finish it now. Repeating an upload is safe.</p>
+        <p>Look in Files for pending audio. Check that the selected folder and Wi-Fi name match in both shortcuts. Tap to stop within two minutes. Files longer than two minutes or larger than 12 MiB stay on your phone. Move those out of the queue, trim them and keep the original filename.</p>
+        <p>Sync tries the whole queue before moving confirmed clips into <b>Sent</b>. If a file move fails, retrying the original recording is safe. You can clear the contents of Sent yourself after checking the transcripts. Keep pending recordings in the main folder.</p>
+        <p>Keep the configured shortcut private because it contains your upload key.</p>
+      </details>
+      <footer><a href="/">Open Handover</a></footer>
+    </main>
+  </div>
+</body>
+</html>

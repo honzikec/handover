@@ -1,0 +1,7 @@
+*
+!assets/
+!assets/base.bin
+!assets/whisper.tar.gz
+!CMakeLists.txt
+!transcribe.cpp
+!worker.py

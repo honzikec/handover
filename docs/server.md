@@ -1,47 +1,62 @@
-# Share Handover between computers
+# Sync your own devices
 
-Use one copy of Handover on a server you control. Both browsers open the same HTTPS address. Each saves notes locally first, then exchanges changes with the server when connected. A draft stays on the device where you typed it.
+Each Handover instance has one notebook. Anyone with its sync key can read, add and delete notes. Use separate deployments, volumes, hostnames and keys for different people. To try it without a server account or any sync setup, [run locally](../README.md#try-it-on-one-computer).
 
-## Run the server
+## 1. Start Handover
 
-Unzip `Handover.zip` on your server or copy `server.py`, `public/`, `Dockerfile`, `.dockerignore` and `compose.yaml` to a directory there. In that directory, generate a random key once and start the container.
+Use a machine on your private network with Docker Engine, Docker Compose v2 or later, OpenSSL and curl. Work from the repository root or the extracted source ZIP. Keep the complete folder if you plan to add [iPhone recording](../ios/README.md). The commands here use a POSIX shell.
+
+Create a new key once, in a fresh directory. If you already have a `.env` file, preserve it and add a unique `HANDOVER_KEY` entry if missing.
 
 ```sh
-(set -C; umask 077; printf 'HANDOVER_KEY=%s\n' "$(openssl rand -hex 32)" > .env)
+(umask 077; set -C; key=$(openssl rand -hex 32) && printf 'HANDOVER_KEY=%s\n' "$key" > .env)
 docker compose up -d --build
+docker compose ps
 curl -fsS http://127.0.0.1:8765/api/status
 ```
 
-The status should be `{"sync": true}`. Use `docker-compose` if that's the command installed on your server. Keep the key from `.env` in your password manager and keep that file out of version control. The named volume `handover-data` holds the database across container updates.
+Expect `{"sync": true}`. If the service is still starting, try the last command again. The default Compose file binds only to this machine's loopback interface. Keep the value after `HANDOVER_KEY=` in your password manager. Never share the contents of `.env` or the resolved output of `docker compose config`.
 
-### Without Docker
+### Python alternative for text notes
 
-Run `python3 server.py` with Python 3.9 or later. Set `HANDOVER_KEY` in the process environment to enable sync. The Python script doesn't read `.env`. Use a service manager to restart it on boot.
+Run `python3 server.py` with Python 3.9 or later. Set `HANDOVER_KEY` in the process environment to a long, random key before starting. Use the same key after restarts. The script does not read `.env`. Keep the process running using your service manager.
 
-| Environment variable | Default for the Python script |
+| Variable | Default when running the script |
 | --- | --- |
 | `HANDOVER_HOST` | `127.0.0.1` |
 | `HANDOVER_PORT` | `8765` |
 | `HANDOVER_DB` | `data/handover.sqlite3` beside the script |
-| `HANDOVER_KEY` | Empty, which disables sync and leaves notes in each browser |
+| `HANDOVER_KEY` | Empty, which disables sync |
 
-## Connect both devices
+## 2. Make the site reachable privately
 
-Keep the Python HTTP service on a private interface. Give Handover a dedicated HTTPS hostname and proxy the entire site, including `/api/`, to the service. For example, with Caddy running on the same host, replace the example name in this Caddyfile entry.
+1. Choose a dedicated hostname, such as `handover.example`, and replace it in every example with your own. Create a DNS entry on your network pointing to the server's LAN address. Check that the **phone and both computers** use DNS that can resolve it.
+2. Serve Handover at the root of that hostname on HTTPS port 443. Restrict access to your private network using your firewall or proxy. Keep the backend port private. The Mac app and iPhone shortcuts expect an HTTPS hostname without a port or path prefix.
+3. Use a certificate trusted by every device. If your organization manages certificates, use its approved configuration. For a private installation with Caddy running directly on the same host, this is a minimal [local HTTPS](https://caddyserver.com/docs/automatic-https#local-https) example.
 
 ```caddyfile
-handover.example.com {
+handover.example {
+    tls internal
     reverse_proxy 127.0.0.1:8765
 }
 ```
 
-Open the HTTPS address on both machines and enter the same key in the app's sync settings. Point the hotkey launcher on each machine to that address too. Save a test note on one device, wait for sync and bring Handover to the foreground on the other.
+With `tls internal`, each client must trust the public root certificate of your Caddy certificate authority. Verify the source before installing it and keep its private key on the server. See [Apple's certificate trust instructions](https://support.apple.com/en-us/102390) for iPhones. If you already have a trusted certificate for the hostname, use it in place of `tls internal`. Reload Caddy after changing its configuration.
 
-If you started on localhost, export those notes and import them at the new address. Browser storage is separate for each hostname, port, protocol and profile.
+If Caddy runs in Docker, its loopback belongs to its own container. Connect Caddy and Handover to a common Docker network and proxy to `handover:8765`. Keep the proxy off the optional internal speech network.
 
-## Data and recovery
+Open `https://handover.example/api/status` on each device. Resolve any DNS or certificate errors before connecting. Expect the same sync response you saw on the server.
 
-- One key grants access to the entire notebook. The browser stores it locally for background sync. The server stores plain text in SQLite. Protect browser profiles, the server and backups accordingly.
-- To rotate the key, update the server environment and restart the service. With Compose, edit `.env` and run `docker compose up -d --force-recreate`. Reconnect each device using the new key. This preserves existing notes.
-- Deletions sync across devices. The server keeps a record of the deleted ID, device and timestamp with the text removed so a computer coming back online can't accidentally bring the note back.
-- For a consistent database backup, stop the service, copy the data directory and start the service again. With Compose, use `docker compose stop handover`, `docker compose cp handover:/data ./handover-backup`, then `docker compose start handover`. Use a fresh destination for each backup. After restoring an older database, reconnect each browser to replay local changes.
+## 3. Pair and verify
+
+- Open your HTTPS site in each browser or desktop app. Select **Settings → Sync**, paste the raw sync key and choose **Connect**. Connecting merges notes already saved in that profile with the server.
+- Save a note on one computer, wait for **Synced**, and bring Handover to the foreground on the other. If needed, use **Settings → Sync now**. Only saved notes sync.
+- A different origin, browser profile or native app starts with its own storage. To move local notes to the hosted site, export in the original profile and import into a connected one. Treat exports as private plain text.
+
+## Maintain the notebook
+
+The server keeps plain text in SQLite. Docker uses the project’s `handover-data` volume. Keep the same Compose project name when updating or the new instance may start with a different volume. Keep credentials, recordings, exports and backups outside the web root and out of shared archives.
+
+- **Update** the source and run `docker compose up -d --build` with the original project and configuration. If voice is enabled, preserve the [Compose file selection](../ios/README.md#enable-voice-on-the-server) on every command.
+- **Back up** with `docker compose stop handover`, then `docker compose cp handover:/data ./handover-backup` into a fresh private destination. Restart with `docker compose start handover`. Preserve the existing volume. If you restore an older database, disconnect and reconnect each app to replay local notes.
+- **Rotate the key** by updating `HANDOVER_KEY` and running `docker compose up -d --force-recreate handover`. Reconnect each device. Disconnecting removes that profile's key and keeps local notes. Deleting a note while connected propagates its deletion. The database retains its ID, timestamp and device without the text.

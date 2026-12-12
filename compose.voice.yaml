@@ -1,0 +1,30 @@
+# Optional overlay. Also include your site's compose.override.yaml if applicable.
+services:
+  handover:
+    environment:
+      HANDOVER_VOICE_KEY_SHA256: ${HANDOVER_VOICE_KEY_SHA256:?Set a separate phone upload key digest}
+      HANDOVER_VOICE_URL: http://speech:8090/transcribe
+    volumes:
+      - ./ios/setup:/app/public/iphone:ro
+    networks:
+      default: {}
+      voice: {}
+  speech:
+    build: ./voice
+    networks:
+      voice: {}
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=24m,mode=1777
+    mem_limit: 900m
+    memswap_limit: 900m
+    cpus: 2
+    pids_limit: 64
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+networks:
+  voice:
+    internal: true

@@ -1,19 +1,32 @@
 """Serve Handover on localhost, optionally with a single private sync store."""
 
+import hashlib
+import http.client
 import json
 import os
+import re
 import secrets
 import sqlite3
+import threading
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
-from uuid import UUID
+from uuid import NAMESPACE_URL, UUID, uuid5
 
 
 ROOT = Path(__file__).resolve().parent
 PAGE_SIZE = 50
 MAX_REQUEST = 5 * 1024 * 1024
+MAX_RECORDING = 12 * 1024 * 1024
+MAX_TRANSCRIPT_RESPONSE = 128 * 1024
+VOICE_DEVICE = "iPhone Voice"
+VOICE_TYPES = {
+    "audio/mp4", "audio/x-mp4", "audio/m4a", "audio/x-m4a",
+    "audio/wav", "audio/x-wav", "audio/wave", "audio/vnd.wave",
+    "audio/caf", "audio/x-caf", "application/octet-stream",
+}
 # Match String.trim() in store.js so a pasted note accepted offline can sync.
 JS_WHITESPACE = (
     "\t\n\v\f\r \xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007"
@@ -35,6 +48,11 @@ TYPES = {
     ".webp": "image/webp",
     ".txt": "text/plain; charset=utf-8",
     ".zip": "application/zip",
+}
+DOWNLOADS = {
+    "/windows/Handover-Setup.exe",
+    "/iphone/Handover Voice.shortcut",
+    "/iphone/Handover Sync.shortcut",
 }
 
 
@@ -132,18 +150,107 @@ def sync(path, cursor, changes):
     }
 
 
+def recording_time(name):
+    match = re.fullmatch(
+        r"([0-9]{8}-[0-9]{6}-[0-9]{3}-[+-][0-9]{4})(?:\.(?:m4a|wav|caf))?",
+        name.removeprefix("Handover-"), re.I,
+    )
+    if match:
+        try:
+            stamp = datetime.strptime(match[1], "%Y%m%d-%H%M%S-%f-%z")
+            epoch = datetime(1970, 1, 1, tzinfo=timezone.utc)
+            millis = (stamp - epoch) // timedelta(milliseconds=1)
+            if millis > 0:
+                return millis
+        except ValueError:
+            pass
+    raise RequestError(400, "Invalid recording timestamp.")
+
+
+class Voice:
+    """Upload-only access to the notebook, with one recording in memory at a time."""
+
+    def __init__(self, digest, url, sync_key):
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            raise ValueError("Invalid HANDOVER_VOICE_KEY_SHA256.")
+        self.digest = bytes.fromhex(digest)
+        if secrets.compare_digest(self.digest, hashlib.sha256(sync_key.encode()).digest()):
+            raise ValueError("Voice uploads require a separate key.")
+        endpoint = urlsplit(url)
+        if (endpoint.scheme not in ("http", "https") or not endpoint.hostname
+                or endpoint.username is not None or endpoint.port == 0
+                or "#" in url or any(c.isspace() for c in url)):
+            raise ValueError("Invalid HANDOVER_VOICE_URL.")
+        self.connection = (http.client.HTTPSConnection if endpoint.scheme == "https"
+                           else http.client.HTTPConnection)
+        self.host = endpoint.netloc
+        self.target = endpoint.path or "/"
+        if "?" in url:
+            self.target += "?" + endpoint.query
+        self.lock = threading.Lock()
+
+    def authenticate(self, authorization):
+        token = re.fullmatch(rb"Bearer ([!-~]+)", authorization)
+        if not token or not secrets.compare_digest(hashlib.sha256(token[1]).digest(), self.digest):
+            raise RequestError(401, "Invalid upload key.")
+
+    def transcribe(self, audio):
+        # A direct HTTP connection avoids following redirects or passing along
+        # the user's authorization header, filename or other request metadata.
+        try:
+            with closing(self.connection(self.host, timeout=100)) as client:
+                client.request("POST", self.target, audio, {"Content-Type": "application/octet-stream"})
+                with client.getresponse() as response:
+                    if response.status != 200:
+                        raise ValueError
+                    body = response.read(MAX_TRANSCRIPT_RESPONSE + 1)
+                    if len(body) > MAX_TRANSCRIPT_RESPONSE or response.length:
+                        raise ValueError
+            text = json.loads(body.decode("utf-8"))["text"]
+            if not valid_string(text, 8000):
+                raise ValueError
+            text.encode("utf-8")
+            return text.strip(JS_WHITESPACE)
+        except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError, RecursionError):
+            raise RequestError(502, "Transcription unavailable or invalid.") from None
+
+    def save(self, path, audio, created):
+        # Recover an acknowledgement lost in transit, even after a restart.
+        # Renaming the file or representing the same instant in another zone
+        # must not create another snapshot.
+        uid = str(uuid5(NAMESPACE_URL, f"handover:voice:{created}:{hashlib.sha256(audio).hexdigest()}"))
+        with closing(sqlite3.connect(path)) as db, db:
+            existing = db.execute("SELECT device, created_at FROM snapshots WHERE id = ?", (uid,)).fetchone()
+            # A matching tombstone means this recording was already processed
+            # and deliberately removed. Acknowledge it without restoring text.
+            if existing == (VOICE_DEVICE, created):
+                return
+            if existing:
+                raise RequestError(409, "Recording no longer available.")
+            # Do not lock SQLite during transcription. A concurrent sync can
+            # commit a deletion in the meantime, so never overwrite on conflict.
+            text = self.transcribe(audio)
+            inserted = db.execute(
+                "INSERT OR IGNORE INTO snapshots (id, text, device, created_at, deleted) "
+                "VALUES (?, ?, ?, ?, 0)", (uid, text, VOICE_DEVICE, created)
+            )
+            if inserted.rowcount != 1:
+                raise RequestError(409, "Recording no longer available.")
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = 15
     server_version = "Handover"
     sys_version = ""
 
-    def respond(self, status, body, content_type):
+    def respond(self, status, body, content_type, attachment=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        if content_type == "application/octet-stream":
-            self.send_header("Content-Disposition", 'attachment; filename="Handover-Setup.exe"')
-        self.send_header("Cache-Control", "no-store" if content_type == "application/json" else "no-cache")
+        if attachment:
+            self.send_header("Content-Disposition", f'attachment; filename="{attachment}"')
+        private = self.command == "POST" or content_type == "application/json"
+        self.send_header("Cache-Control", "no-store" if private else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
@@ -166,37 +273,71 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(200, {"sync": bool(self.server.key)})
             if path.startswith("/api/"):
                 return self.json(404, {"error": "Unknown API route."})
+            if path == "/iphone/":
+                path += "index.html"
             root = self.server.public
             file = (root / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
             content_type = TYPES.get(file.suffix)
-            if file == root / "windows" / "Handover-Setup.exe":
+            attachment = None
+            if path in DOWNLOADS and file == root / path[1:]:
                 content_type = "application/octet-stream"
+                attachment = file.name
             if not file.is_relative_to(root) or not content_type or not file.is_file():
                 raise FileNotFoundError
             body = file.read_bytes()
         except (OSError, ValueError, RuntimeError):
             return self.json(404, {"error": "File not found."})
-        self.respond(200, body, content_type)
+        self.respond(200, body, content_type, attachment)
 
     do_HEAD = do_GET
 
+    def read_body(self, limit):
+        length = self.headers.get("Content-Length", "")
+        if (len(self.headers.get_all("Content-Length", [])) != 1
+                or not length.isascii() or not length.isdigit() or "Transfer-Encoding" in self.headers):
+            raise RequestError(411, "Content-Length required.")
+        if len(length) > 10 or int(length) > limit:
+            raise RequestError(413, "Request too large.")
+        body = self.rfile.read(int(length))
+        if not body or len(body) != int(length):
+            raise RequestError(400, "Missing or incomplete request body.")
+        return body
+
+    def upload_voice(self, token):
+        voice = self.server.voice
+        if not voice:
+            raise RequestError(503, "Voice uploads are disabled.")
+        voice.authenticate(token)
+        if (self.headers.get_content_type() not in VOICE_TYPES
+                or self.headers.get("Content-Encoding", "identity").lower() != "identity"):
+            raise RequestError(415, "Expected raw audio.")
+        names = self.headers.get_all("X-Handover-Recording", [])
+        if len(names) != 1:
+            raise RequestError(400, "Expected one recording timestamp.")
+        created = recording_time(names[0])
+        if not voice.lock.acquire(blocking=False):
+            raise RequestError(429, "Voice processing busy. Try again.")
+        try:
+            voice.save(self.server.db_path, self.read_body(MAX_RECORDING), created)
+        finally:
+            voice.lock.release()
+        self.respond(200, b"saved", "text/plain")
+
     def do_POST(self):
         try:
-            if self.path != "/api/sync":
+            if self.path not in ("/api/sync", "/api/voice"):
                 raise RequestError(404, "Unknown API route.")
             if not self.server.key:
                 raise RequestError(503, "Sync is disabled.")
-            token = self.headers.get("Authorization", "").encode("latin-1")
+            auth = self.headers.get_all("Authorization", [])
+            token = auth[0].encode("latin-1") if len(auth) == 1 else b""
+            if self.path == "/api/voice":
+                return self.upload_voice(token)
             if not secrets.compare_digest(token, self.server.key):
                 raise RequestError(401, "Invalid sync key.")
             if self.headers.get_content_type() != "application/json":
                 raise RequestError(415, "Expected application/json.")
-            length = self.headers.get("Content-Length", "")
-            if not length.isascii() or not length.isdigit() or "Transfer-Encoding" in self.headers:
-                raise RequestError(411, "Content-Length required.")
-            if len(length) > 10 or int(length) > MAX_REQUEST:
-                raise RequestError(413, "Request too large.")
-            cursor, changes = parse_batch(self.rfile.read(int(length)))
+            cursor, changes = parse_batch(self.read_body(MAX_REQUEST))
             result = sync(self.server.db_path, cursor, changes)
         except RequestError as error:
             return self.json(error.status, {"error": error.message})
@@ -214,13 +355,19 @@ class Handler(BaseHTTPRequestHandler):
 def create_server(address, key="", db_path=ROOT / "data" / "handover.sqlite3", public=ROOT / "public"):
     public = Path(public).resolve()
     db_path = Path(db_path).resolve()
+    voice = None
     if key:
         if len(key) < 24 or not key.isascii() or not key.isprintable() or " " in key:
             raise ValueError("HANDOVER_KEY needs at least 24 printable ASCII characters without spaces.")
         if db_path.is_relative_to(public):
             raise ValueError("HANDOVER_DB must be outside the public directory.")
+        digest = os.getenv("HANDOVER_VOICE_KEY_SHA256")
+        url = os.getenv("HANDOVER_VOICE_URL")
+        if digest and url:
+            voice = Voice(digest, url, key)
         initialize(db_path)
     server = ThreadingHTTPServer(address, Handler)
+    server.voice = voice
     server.key = ("Bearer " + key).encode("ascii") if key else None
     server.db_path = db_path
     server.public = public

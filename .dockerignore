@@ -1,4 +1,22 @@
+# Only the web runtime belongs in this build context.
 *
 !server.py
-!public/
-!public/**
+!public/app.js
+!public/fonts/dm-sans-LICENSE.txt
+!public/fonts/dm-sans-latin-ext.woff2
+!public/fonts/dm-sans-latin.woff2
+!public/fonts/newsreader-LICENSE.txt
+!public/fonts/newsreader-latin.woff2
+!public/handover-launcher.zip
+!public/icons/180.png
+!public/icons/192.png
+!public/icons/512.png
+!public/icons/break.svg
+!public/icons/flight.svg
+!public/icons/mark.svg
+!public/icons/ui.svg
+!public/index.html
+!public/manifest.webmanifest
+!public/store.js
+!public/style.css
+!public/sw.js
