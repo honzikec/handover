@@ -27,5 +27,9 @@ if __name__ == "__main__":
     )]
     (ROOT / "dist").mkdir(exist_ok=True)
     distribution += files(ROOT / "public") + files(ROOT / "extension")
+    distribution += [p for p in (ROOT / "macos").iterdir()
+                     if p.is_file() and p.suffix in {".swift", ".sh", ".md"}]
+    distribution += [p for p in (ROOT / "windows").iterdir()
+                     if p.is_file() and p.suffix in {".cs", ".csproj", ".config", ".manifest", ".ico", ".nsi", ".py", ".md"}]
     distribution += [p for p in files(ROOT / "tests") if p.suffix in {".cjs", ".py", ".mjs"}]
     pack(ROOT / "dist/Handover.zip", distribution, ROOT)

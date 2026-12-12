@@ -10,7 +10,9 @@ const defaultName = /Mac/.test(navigator.platform) ? 'Mac' :
   /Win/.test(navigator.platform) ? 'Windows PC' :
   /Android/.test(navigator.userAgent) ? 'Android' :
   /iPhone|iPad/.test(navigator.platform) ? navigator.platform : 'This device';
-const widget = new URLSearchParams(location.search).get('widget') === '1';
+const params = new URLSearchParams(location.search);
+const widget = params.get('widget') === '1';
+const desktop = widget && params.get('desktop') === 'windows' && !!window.chrome?.webview?.postMessage;
 const mac = defaultName === 'Mac';
 const DRAFT = 'handover:draft';
 const DEVICE = 'handover:device';
@@ -26,6 +28,11 @@ let draftVersion = 0;
 document.querySelectorAll('[data-mod]').forEach(node => node.textContent = mac ? '⌘' : 'Ctrl');
 $('[data-hotkey]').textContent = mac ? '⌘ Shift 8' : 'Ctrl Shift 8';
 $('#origin').textContent = location.origin;
+if (desktop) {
+  $('#launch-link').firstChild.textContent = 'Keyboard shortcuts ';
+  $('#browser-launcher').hidden = true;
+  $('#desktop-launcher').hidden = false;
+}
 $('#next').title = (mac ? '⌘' : 'Ctrl') + ' Shift Enter';
 
 function notice(message = '') {
@@ -97,6 +104,11 @@ function addStep() {
 }
 $('#next').onclick = addStep;
 
+function dismissWidget() {
+  if (desktop) window.chrome.webview.postMessage('hide');
+  else window.close();
+}
+
 async function save() {
   if (!draft.reportValidity()) return;
   if (!ready) await initialized;
@@ -131,7 +143,7 @@ async function save() {
         await Promise.race([store.sync(), new Promise(resolve => setTimeout(resolve, 1200))]);
       }
       // Never dismiss a new draft typed while a slow server is responding.
-      if (!draft.value && !$('dialog[open]')) window.close();
+      if (!draft.value && !$('dialog[open]')) dismissWidget();
     }
   } catch {
     notice('Couldn’t save your note. Your draft is still here. Check browser storage and try again.');
@@ -425,7 +437,7 @@ document.addEventListener('keydown', event => {
       showHistory();
     }
   } else if (event.key === 'Escape' && widget) {
-    window.close();
+    dismissWidget();
   }
 });
 window.addEventListener('focus', () => {

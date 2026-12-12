@@ -126,3 +126,35 @@ test('two devices sync through Settings and keep drafts private', { timeout: 120
   await waitStatus(mac, 'available');
   assert.equal(await mac.textContent('#last .content'), 'Handover from Windows');
 });
+
+test('Windows widget dismisses to the tray and keeps the editor alive', { timeout: 90000 }, async t => {
+  const { browser, origin } = await setup(t, false);
+  const win = await browser.newPage({ viewport: { width: 560, height: 665 } });
+  win.setDefaultTimeout(13000);
+  await win.addInitScript(() => {
+    window.desktopMessages = [];
+    window.chrome ??= {};
+    window.chrome.webview = { postMessage: value => window.desktopMessages.push(value) };
+  });
+  await win.goto(origin + '/?widget=1&desktop=windows');
+  await win.waitForSelector('#draft');
+  await win.click('#shortcuts');
+  assert.equal(await win.isVisible('#desktop-launcher'), true);
+  assert.equal(await win.isVisible('#browser-launcher'), false);
+  await win.keyboard.press('Escape');
+  await win.click('#settings');
+  await win.check('#auto-close');
+  await win.click('#settings-modal .close');
+  assert.deepEqual(await win.evaluate(() => window.desktopMessages), []);
+
+  await win.fill('#draft', 'Draft left on PC');
+  await win.keyboard.press('Escape');
+  assert.equal(await win.inputValue('#draft'), 'Draft left on PC');
+  await win.keyboard.press('Control+Enter');
+  await latest(win, 'Draft left on PC');
+  assert.deepEqual(await win.evaluate(() => window.desktopMessages), ['hide', 'hide']);
+  await win.fill('#draft', 'Reused after saving');
+  await win.click('#save');
+  await latest(win, 'Reused after saving');
+  assert.deepEqual(await win.evaluate(() => window.desktopMessages), ['hide', 'hide', 'hide']);
+});

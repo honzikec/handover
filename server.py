@@ -141,6 +141,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
+        if content_type == "application/octet-stream":
+            self.send_header("Content-Disposition", 'attachment; filename="Handover-Setup.exe"')
         self.send_header("Cache-Control", "no-store" if content_type == "application/json" else "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
@@ -166,12 +168,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.json(404, {"error": "Unknown API route."})
             root = self.server.public
             file = (root / ("index.html" if path == "/" else path.lstrip("/"))).resolve()
-            if not file.is_relative_to(root) or file.suffix not in TYPES or not file.is_file():
+            content_type = TYPES.get(file.suffix)
+            if file == root / "windows" / "Handover-Setup.exe":
+                content_type = "application/octet-stream"
+            if not file.is_relative_to(root) or not content_type or not file.is_file():
                 raise FileNotFoundError
             body = file.read_bytes()
         except (OSError, ValueError, RuntimeError):
             return self.json(404, {"error": "File not found."})
-        self.respond(200, body, TYPES[file.suffix])
+        self.respond(200, body, content_type)
 
     do_HEAD = do_GET
 

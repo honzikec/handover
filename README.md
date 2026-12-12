@@ -2,6 +2,14 @@
 
 Press a shortcut, type what you were doing, and save. The latest note is waiting below the editor when you come back. **Add next step** inserts a new line starting with `Next:` if you want a cue for getting started again.
 
+## Mac desktop app
+
+The [Mac menu bar app](macos/README.md) opens with **Control Shift H**. This works on Czech and English keyboards without the number row. Right-click its menu bar icon to change the shortcut or turn on **Open at Login**.
+
+## Windows desktop app
+
+If you use a shared server, the [Windows installer](windows/README.md) gives you a compact tray app with a global **Ctrl Shift 8** shortcut and optional startup at sign-in. Only the server needs Python or Docker.
+
 ## Use it now
 
 1. For a local copy, double-click **Handover.command** on macOS or **Handover.cmd** on Windows. This needs Python 3.9 or newer. You can also run `python3 server.py` from this folder and open [Handover on this computer](http://127.0.0.1:8765/). Keep the terminal open while using the server.
@@ -35,7 +43,7 @@ If most of your work happens inside Remote Desktop, you can start with just the 
 
 ## Development
 
-There are no runtime dependencies outside Python’s standard library. The web app is plain JavaScript with bundled DM Sans and Newsreader variable fonts from Fontsource. The font licenses are in `public/fonts`.
+The server uses only Python’s standard library. The web app is plain JavaScript with bundled DM Sans and Newsreader variable fonts from Fontsource. The font licenses are in `public/fonts`.
 
 Run the server and launcher unit tests from the project directory.
 

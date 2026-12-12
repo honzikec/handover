@@ -78,6 +78,17 @@ class ServerTests(unittest.TestCase):
             self.request("GET", "/%2e%2e/private.txt", status=404)
             self.request("GET", "/%00", status=404)
 
+    def test_optional_installer_download(self):
+        setup = "/windows/Handover-Setup.exe"
+        with self.running(""):
+            self.request("GET", setup, status=404)
+            folder = self.public / "windows"
+            folder.mkdir()
+            (folder / "Handover-Setup.exe").write_bytes(b"setup")
+            (folder / "other.exe").write_bytes(b"other")
+            self.assertEqual(self.request("GET", setup), b"setup")
+            self.request("GET", "/windows/other.exe", status=404)
+
     def test_sync_requires_key(self):
         with self.assertRaises(ValueError), self.running("too-short"):
             pass

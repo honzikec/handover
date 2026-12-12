@@ -1,5 +1,5 @@
 // Change the release name whenever a file in the offline shell changes.
-const CACHE = 'handover-shell-v2';
+const CACHE = 'handover-shell-v3';
 const ASSETS = [
   '/', '/app.js', '/store.js', '/style.css', '/manifest.webmanifest',
   '/icons/mark.svg', '/icons/ui.svg', '/icons/flight.svg', '/icons/break.svg',
